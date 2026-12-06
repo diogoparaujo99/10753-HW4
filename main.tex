@@ -1,0 +1,464 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{enumitem}
+\usepackage{environ}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{hyperref}
+
+\NewEnviron{question}{
+    \leavevmode\ignorespaces
+    \textbf{Question:} \BODY
+}{}
+
+\NewEnviron{soln}{
+    \leavevmode\color{red}\ignorespaces
+    \textbf{Solution} \BODY
+}{}
+
+\title{Homework 4\\CMU 10-753: DL and GenAI Theory}
+\author{Name: \rule{3in}{0.4pt} \qquad Andrew ID: \rule{1.5in}{0.4pt}}
+\date{OUT: Monday, Nov 16th, 2026\\Due: Friday, Dec 4th, 2026, 11:59pm}
+
+\begin{document}
+\maketitle
+
+\section*{START HERE: Instructions}
+\begin{itemize}
+\item \textbf{Collaboration policy:} Collaboration on solving the homework is allowed, after you have thought about the problems on your own. To remind you, many questions in this HW have solutions that are very easy to find online (and many are from previous versions of this course). It is also OK to get clarification (but not solutions) from books or online resources, again after you have thought about the problems on your own. There are two requirements: first, cite your collaborators fully and completely (e.g., ``Jane explained to me what is asked in Question 2.1''). Second, write your solution independently: close the book and all of your notes, and send collaborators out of the room, so that the solution comes from you only.
+\item \textbf{Submitting your work:}
+  \begin{itemize}
+  \item \textbf{Gradescope:} For the written problems such as short answer, multiple choice, derivations, proofs, or plots, we will be using the Gradescope. The best way to format your homework is by using the Latex template released in the handout and writing your solutions in Latex. However, submissions can be handwritten onto the template, but should be labeled and clearly legible. If your writing is not legible, you will not be awarded marks. Regrade requests can be made after the homework grades are released, however this gives the TA the opportunity to regrade your entire paper, meaning if additional mistakes are found then points will be deducted.
+  \item \textbf{Programming:} You should submit all code used to solve the programming aspect of the homework to the corresponding `Programming' submission slot on Gradescope. If you do not do this, you will not get any credit for any of the programming section irrespective of the plots and values submitted to the `Written' submission slot.
+  \end{itemize}
+\end{itemize}
+
+\section{Conditional Diffusion Guidance (16 pts, Saumya)}
+\begin{question}
+For $\lambda\geq 0$ being the guidance parameter, recall the classifier guided score function for conditional generation:
+\[
+ s_{\mathrm{guided}}(x_t,t,y)=s_{\mathrm{uncond}}(x_t,t)+\lambda\nabla_{x_t}\log(p(y\mid x_t,t)).
+\]
+Similarly, we write the classifier-free guidance (CFG) score function as below, for $s_{\mathrm{cond}}(.)$ being the score function of the conditional model:
+\[
+ s_{\mathrm{cfg}}(x_t,t,y)=(1+w)s_{\mathrm{cond}}(x_t,t,y)-ws_{\mathrm{uncond}}(x_t,t).
+\]
+Finally, we recall that the conditional and unconditional score functions are obtained as optimizers of the following loss functions:
+\begin{align*}
+ s_{\mathrm{cond}}(x_t,t,y)&=\arg\min_{s\in\mathcal F}\int_{t_0}^T\frac{1}{T-t_0}\mathbb E_{(x_0,y)}\mathbb E_{x'\mid x_0,y,t}\left[\left\|s(x',y,t)-\nabla_{x'}\log p_t(x'\mid x_0)\right\|^2\right]dt,\\
+ s_{\mathrm{uncond}}(x_t,t,y)&=\arg\min_{s\in\mathcal F}\int_{t_0}^T\frac{1}{T-t_0}\mathbb E_{x_0}\mathbb E_{x'\mid x_0,t}\left[\left\|s(x',t)-\nabla_{x'}\log p_t(x'\mid x_0)\right\|^2\right]dt.
+\end{align*}
+\end{question}
+
+\begin{enumerate}[label=\arabic*.]
+\item \begin{question}[4 Pts] Assume a fully expressive family $\mathcal F$ that can represent any function. What are the obtained values of $s_{\mathrm{cond}}$ and $s_{\mathrm{uncond}}$ under perfect optimization?
+\end{question}
+\begin{soln}
+Fix $t$ and write $K_t(x\mid z)=p_t(x\mid X_0=z)$ for the forward noise kernel.
+A squared-error loss is minimized by the conditional mean of its target given the model inputs. Since the family is fully expressive, for the conditional model this gives
+\[
+s_{\rm cond}(x,t,y)=
+\mathbb E\!\left[\nabla_x\log K_t(x\mid X_0)\mid X_t=x,Y=y\right].
+\]
+Given $X_0$, the noise kernel is independent of $Y$. By Bayes' rule the conditional law of $X_0$ in this expectation is proportional to $K_t(x\mid z)\,dP(z\mid y)$. Substituting it and using $K_t\nabla_x\log K_t=\nabla_x K_t$ gives
+\begin{align*}
+s_{\rm cond}(x,t,y)
+ &=\frac{\int \nabla_x K_t(x\mid z)\,dP(z\mid y)}{p_t(x\mid y)}
+ =\frac{\nabla_x p_t(x\mid y)}{p_t(x\mid y)} .
+\end{align*}
+Here the derivative passes through the Gaussian smoothing integral at positive noise level. For the unconditional loss, the same calculation uses $dP(z)$ in place of $dP(z\mid y)$. Thus, on the support of the training distribution,
+\[
+\boxed{s_{\rm cond}(x,t,y)=\nabla_x\log p_t(x\mid y),\qquad
+s_{\rm uncond}(x,t)=\nabla_x\log p_t(x).}
+\]
+\end{soln}
+\item \begin{question}[4 Pts] Under the conditions of the above question (that is, perfect optimization and fully expressive family $\mathcal F$), show that CFG is mathematically equivalent to classifier guidance for an appropriate choice of $w$. Thus, we maintain the same advantages of classifier guidance without having to train a separate classifier with the CFG.
+\end{question}
+\begin{soln}
+At fixed $t$, Bayes' rule gives $p_t(x\mid y)=p_t(y\mid x)p_t(x)/p(y)$.
+The denominator is constant in $x$, so
+\[
+s_{\rm cond}(x,t,y)-s_{\rm uncond}(x,t)=\nabla_x\log p_t(y\mid x).
+\]
+Substituting this difference into the CFG score gives
+\begin{align*}
+s_{\rm cfg}
+ &=s_{\rm uncond}+(1+w)(s_{\rm cond}-s_{\rm uncond})\\
+ &=s_{\rm uncond}+(1+w)\nabla_x\log p_t(y\mid x).
+\end{align*}
+Comparing coefficients yields $\boxed{w=\lambda-1}$. In particular, $w=0$ corresponds to ordinary conditional sampling, $\lambda=1$.
+\end{soln}
+\item \begin{question}[4 Pts] Assume a classifier guided sampler with parameter $\lambda$ that samples from the distribution $p_\lambda(x\mid y)$. Show that $p_\lambda(x\mid y)\propto p(x)p(y\mid x)^\lambda$. To see the effect of the guidance, discuss the likelihood ratio $p_\lambda(x_1\mid y)/p_\lambda(x_2\mid y)$ when $p(y\mid x_1)>p(y\mid x_2)$ as the guidance scale $\lambda$ increases. Note from the second part that this result applies to CFG as well under the conditions of the second part.
+\end{question}
+\begin{soln}
+Under the stated sampling assumption, take the guided score to be the score of the target density. Suppressing the time argument,
+\[
+\nabla_x\log p_\lambda(x\mid y)
+=\nabla_x\log p(x)+\lambda\nabla_x\log p(y\mid x)
+=\nabla_x\log\!\big[p(x)p(y\mid x)^\lambda\big].
+\]
+On a connected positive-density domain the log densities differ by a constant in $x$. Exponentiating and normalizing gives
+\[
+\boxed{p_\lambda(x\mid y)=\frac{p(x)p(y\mid x)^\lambda}{Z_\lambda(y)}},
+\qquad Z_\lambda(y)=\int p(z)p(y\mid z)^\lambda\,dz,
+\]
+provided $0<Z_\lambda(y)<\infty$. For two points of positive likelihood the normalizer cancels:
+\[
+\frac{p_\lambda(x_1\mid y)}{p_\lambda(x_2\mid y)}
+=\frac{p(x_1)}{p(x_2)}
+ \left(\frac{p(y\mid x_1)}{p(y\mid x_2)}\right)^\lambda.
+\]
+If $p(y\mid x_1)>p(y\mid x_2)>0$ and both prior densities are positive, the base in parentheses exceeds one. Increasing $\lambda$ therefore increases the relative density of $x_1$.
+\end{soln}
+\item \begin{question}[4 Pts] Assume $p(x)=\mathcal N(0,\tau^2)$ and $p(x\mid y)=\mathcal N(\mu(y),\sigma(y)^2)$. What is the distribution $p_\lambda(x\mid y)$? What happens to the variance of the distribution as the guidance scale increases arbitrarily? Combined with the above part, we show a simple mathematical instantiation of the empirical observation that “guidance scale presents a trade-off between diversity and fidelity”.
+\end{question}
+\begin{soln}
+Write $\mu=\mu(y)$ and $\sigma^2=\sigma(y)^2$. Substituting $p(y\mid x)=p(x\mid y)p(y)/p(x)$ in the previous result gives
+\[
+p_\lambda(x\mid y)\propto p(x)^{1-\lambda}p(x\mid y)^\lambda.
+\]
+Using the two Gaussian densities and collecting the terms that depend on $x$,
+\[
+\log p_\lambda(x\mid y)=-\tfrac12 A_\lambda x^2+
+ \frac{\lambda\mu}{\sigma^2}x+\text{constant},
+\qquad A_\lambda=\frac1{\tau^2}+\lambda\left(\frac1{\sigma^2}-\frac1{\tau^2}\right).
+\]
+When $A_\lambda>0$, completing the square gives
+\[
+\boxed{p_\lambda(\cdot\mid y)=
+\mathcal N\!\left(\frac{\lambda\mu}{\sigma^2 A_\lambda},\frac1{A_\lambda}\right).}
+\]
+If $\sigma^2<\tau^2$, the precision $A_\lambda$ grows with $\lambda$ and the variance tends to zero. This is the regime where the preference for higher likelihood in part 3 comes with reduced spread. If $\sigma^2=\tau^2$, the variance stays at $\tau^2$. If $\sigma^2>\tau^2$, the variance grows and diverges as $\lambda$ approaches $\sigma^2/(\sigma^2-\tau^2)$ from below. At and above that value the exponential is no longer integrable on $\mathbb R$.
+\end{soln}
+\end{enumerate}
+
+\section{Why a Flow Needs a Lipschitz Velocity (15 Pts, Ibrahim)}
+A continuous normalizing flow (CNF) generates data by moving samples along an ODE,
+\[
+\frac{dX_t}{dt}=v(t,X_t),
+\]
+and evaluates likelihoods by following the same ODE backward. Lecture proved that the flow map is invertible when $v$ is globally Lipschitz in $x$. In this question you will see what goes wrong with a velocity that is only H\"older continuous: trajectories can merge, probability mass collapses onto a point, and the likelihood blows up. The instantaneous change-of-variables formula predicts exactly when this happens.
+
+Recall from lecture: if $v$ is globally Lipschitz in $x$, the flow map $T_t:=T_{0\to t}$ is a bijection of $\mathbb R$. If $X_t\sim p_t$ and $v$ is smooth along a trajectory, then along that trajectory
+\[
+\frac{d}{dt}\log p_t(X_t)=-\partial_xv(t,X_t).
+\]
+Recall also that $f$ is $\beta$-H\"older with $0<\beta\leq1$ if $|f(x)-f(y)|\leq C|x-y|^\beta$ for all $x,y$; $\beta=1$ is Lipschitz. Throughout, $X_0\sim\mathcal N(0,1)$, the velocity does not depend on time, and $t\in[0,1]$.
+
+\begin{question}(5 Pts) Let $v(x)=-x$, which is Lipschitz. Solve the ODE, find $T_1$ and $T_1^{-1}$, and find the distribution of $X_1$. Then use the instantaneous change-of-variables formula to find $\log p_t(X_t)-\log p_0(X_0)$. Can two different starting points end at the same place?
+\end{question}
+\begin{soln}
+Multiplying $\dot X_t=-X_t$ by $e^t$ gives $\frac{d}{dt}(e^tX_t)=0$. Thus $X_t=e^{-t}X_0$, and at $t=1$,
+\[
+\boxed{T_1(x)=e^{-1}x,\qquad T_1^{-1}(z)=ez,\qquad X_1\sim\mathcal N(0,e^{-2}).}
+\]
+The distribution follows by scaling the standard normal $X_0$. Since $v'(x)=-1$, the instantaneous change-of-variables formula gives
+\[
+\log p_t(X_t)-\log p_0(X_0)=-\int_0^t v'(X_r)\,dr=\boxed{t}.
+\]
+Distinct starting points stay distinct because their separation is multiplied by $e^{-t}>0$.
+\end{soln}
+
+Now let
+\[
+v(x)=-\operatorname{sign}(x)\sqrt{|x|}.
+\]
+You may use, without proof, that $v$ is $\frac12$-H\"older (the cusp example $\sqrt{|x|}$ from the H\"older handout) and that, for every starting point, the forward ODE has a unique solution, which stays at 0 once it reaches 0.
+
+\begin{question}(5 Pts) Show that $v$ is not Lipschitz. For $X_0=x_0>0$, solve the ODE and show that the trajectory reaches 0 at the finite time $t_\star=2\sqrt{x_0}$. Conclude that $T_1$ sends every $x_0\in[-\frac14,\frac14]$ to 0. Is $T_1$ invertible? Does $X_1$ have a density?
+\end{question}
+\begin{soln}
+For $x>0$, the Lipschitz quotient at the origin is
+\[
+\frac{|v(x)-v(0)|}{|x|}=\frac{\sqrt{x}}x=\frac1{\sqrt{x}}\longrightarrow\infty
+\qquad (x\downarrow0).
+\]
+Thus no finite Lipschitz constant exists. Starting at $x_0>0$, while $X_t>0$ the ODE gives
+\[
+\frac{d}{dt}\sqrt{X_t}=\frac{\dot X_t}{2\sqrt{X_t}}=-\frac12,
+\qquad \sqrt{X_t}=\sqrt{x_0}-\frac t2.
+\]
+The first hitting time is $t_\star=2\sqrt{x_0}$. Afterward the path stays at zero. Since $v$ is odd, the solution for $-x_0$ is the negative of the solution for $x_0$. Hence
+\[
+T_t(x_0)=\operatorname{sign}(x_0)\left(\max\{\sqrt{|x_0|}-t/2,0\}\right)^2.
+\]
+At time one, every $|x_0|\leq 1/4$ reaches zero, so $T_1$ has no inverse. Also,
+$\Pr(X_1=0)=\Pr(-1/4\leq X_0\leq1/4)>0$. A density would give a single point probability zero, so the law of $X_1$ has no Lebesgue density.
+\end{soln}
+
+\begin{question}(5 Pts) Fix $x_0>0$. For $t<t_\star$, the trajectory stays away from 0, where $v$ is smooth. Use the instantaneous change-of-variables formula to compute $\log p_t(X_t)-\log p_0(x_0)$, and show that it tends to $+\infty$ as $t\uparrow t_\star$. Then show that if $v$ is $L$-Lipschitz and differentiable, $|\log p_1(X_1)-\log p_0(X_0)|\leq L$ along every trajectory. In one or two sentences, explain what the Lipschitz condition rules out.
+\end{question}
+\begin{soln}
+For $t<t_\star$, $X_t>0$ and $v'(X_t)=-1/(2\sqrt{X_t})$. Along the positive branch the density therefore satisfies
+\begin{align*}
+\log p_t(X_t)-\log p_0(x_0)
+ &=\int_0^t\frac{dr}{2\sqrt{X_r}}
+ =\int_0^t\frac{dr}{2\sqrt{x_0}-r}
+ =\boxed{\log\frac{t_\star}{t_\star-t}} .
+\end{align*}
+The denominator tends to zero from above as $t\uparrow t_\star$, so the log-density increase tends to $+\infty$.
+
+For a differentiable $L$-Lipschitz velocity, taking the limit in the Lipschitz difference quotient gives $|\partial_x v(t,x)|\leq L$. Integrating along the trajectory yields
+\[
+\boxed{|\log p_1(X_1)-\log p_0(X_0)|
+ \leq\int_0^1 |\partial_x v(r,X_r)|\,dr\leq L.}
+\]
+The Lipschitz bound keeps the log-density change finite. Invertibility of the flow also prevents distinct trajectories from merging in finite time.
+\end{soln}
+
+\section{The constant-schedule forward chain as a sampled OU process (16 Pts, Krish)}
+This problem compares two constant schedules for the forward chain of a diffusion model, $\beta=1-e^{-ch}$ and $\beta=ch$, where $h$ is the time step and $c>0$ a rate. It then shows that, under the first schedule, the chain converges to an Ornstein--Uhlenbeck process as $h\to0$. We work in dimension $d=1$. In dimension $d$ the same proofs work with vectors in place of numbers.
+
+Fix $T>0$, an integer $N\geq1$, the time step $h:=T/N$ and a constant $\beta\in(0,1)$. The chain is
+\[
+X_{k+1}=\sqrt{1-\beta}X_k+\sqrt{\beta}\epsilon_{k+1},\qquad k=0,\ldots,N-1,
+\]
+where $\epsilon_1,\ldots,\epsilon_N$ are i.i.d. $\mathcal N(0,1)$ and independent of $X_0$. The law of $X_0$ is arbitrary. We write $U$ for an Ornstein--Uhlenbeck (OU) process, $dU_t=\theta(\mu-U_t)dt+\sigma dW_t$ with $\theta>0$, $\mu\in\mathbb R$, $\sigma>0$. Here $W$ is a standard Wiener process, and $U_0$ is a random variable independent of $W$.
+
+\noindent\textbf{What you may use.}
+\begin{itemize}
+\item AR(1) conditional law. Let $V_t=\phi V_{t-1}+\eta_t$, $t=1,2,\ldots$, where the $\eta_t$ are i.i.d. $\mathcal N(0,\sigma_\eta^2)$ and $\eta_t$ is independent of $V_0,\ldots,V_{t-1}$. For $\phi\notin\{-1,1\}$ and $t\geq1$,
+\[
+V_t\mid V_0\sim\mathcal N\!\left(\phi^tV_0,\sigma_\eta^2\frac{1-\phi^{2t}}{1-\phi^2}\right).
+\]
+\item Exact discretisation of the OU process. Fix $\Delta>0$ and put $Y_n:=U_{n\Delta}$, $n=0,1,2,\ldots$. Then $Y_{n+1}=aY_n+b+\eta_{n+1}$ with $a=e^{-\theta\Delta}$, $b=\mu(1-e^{-\theta\Delta})$, and $\eta_{n+1}\sim\mathcal N(0,\tau^2)$ independent of $Y_0,\ldots,Y_n$, where $\tau^2=\frac{\sigma^2}{2\theta}(1-e^{-2\theta\Delta})$.
+\item Elementary facts. For $x>0$, $e^{-x}>1-x$. The paths $t\mapsto U_t$ are continuous. Almost sure convergence of random variables implies convergence in distribution.
+\end{itemize}
+
+\begin{question}(a) [4 Pts] Show that $X_k\mid X_0\sim\mathcal N((1-\beta)^{k/2}X_0,1-(1-\beta)^k)$ for $k=1,\ldots,N$.
+\end{question}
+\begin{soln}
+In the AR(1) formula, take $\phi=\sqrt{1-\beta}$ and $\sigma_\eta^2=\beta$. The innovations $\sqrt\beta\,\epsilon_k$ are independent of the past. Conditional on $X_0$, the mean and variance are
+\[
+\phi^kX_0=(1-\beta)^{k/2}X_0,\qquad
+\sigma_\eta^2\frac{1-\phi^{2k}}{1-\phi^2}
+=\beta\frac{1-(1-\beta)^k}{\beta}=1-(1-\beta)^k .
+\]
+Thus $\boxed{X_k\mid X_0\sim\mathcal N((1-\beta)^{k/2}X_0,\,1-(1-\beta)^k)}$ for $1\leq k\leq N$.
+\end{soln}
+
+\begin{question}(b) [4 Pts] Put $\lambda:=-\log(1-\beta)/h>0$.
+\end{question}
+\begin{enumerate}[label=(\roman*)]
+\item \begin{question}Apply the exact discretisation with $\Delta=h$. Show that its coefficients are those of the chain, $a=\sqrt{1-\beta}$, $b=0$, $\tau^2=\beta$, if and only if $\theta=\lambda/2$, $\mu=0$ and $\sigma^2=\lambda$. Write the SDE of $U$ for these values.
+\end{question}
+\begin{soln}
+Matching the coefficient of the current state at spacing $h$ gives
+\[
+e^{-\theta h}=\sqrt{1-\beta}
+\quad\Longrightarrow\quad
+\theta=-\frac{\log(1-\beta)}{2h}=\frac{\lambda}{2}.
+\]
+Since $1-e^{-\theta h}>0$, the equation $b=\mu(1-e^{-\theta h})=0$ forces $\mu=0$.
+With $e^{-2\theta h}=1-\beta$, variance matching gives
+\[
+\beta=\frac{\sigma^2}{2\theta}(1-e^{-2\theta h})
+     =\frac{\sigma^2}{\lambda}\beta,
+\qquad \sigma^2=\lambda .
+\]
+Conversely, these values give $a=\sqrt{1-\beta}$, $b=0$, and $\tau^2=\beta$ in the exact discretisation. The SDE is
+\[
+\boxed{dU_t=-\tfrac\lambda2 U_t\,dt+\sqrt\lambda\,dW_t.}
+\]
+\end{soln}
+\item \begin{question}Take these values, and let $U_0$ have the law of $X_0$. Explain why $(X_0,X_1,\ldots,X_N)$ and $(U_0,U_h,\ldots,U_{Nh})$ have the same joint law. Hint: compare the law of the first entry and the conditional law of each entry given the earlier ones.
+\end{question}
+\begin{soln}
+The first entries have the same distribution by assumption. In either process, conditional on the previous entries with last state $x$, the next entry equals $\sqrt{1-\beta}\,x$ plus an independent $\mathcal N(0,\beta)$ innovation. Thus the two processes have the same transition law at each step. Multiplying the common initial law by these successive conditional laws gives
+\[
+\boxed{(X_0,X_1,\ldots,X_N)\overset d=(U_0,U_h,\ldots,U_{Nh}).}
+\]
+\end{soln}
+\end{enumerate}
+
+\begin{question}(c) [4 Pts] Fix a rate $c>0$. Schedule A is $\beta=1-e^{-ch}$. Schedule B is $\beta=ch$, which needs $ch<1$. Write $\lambda_A$ and $\lambda_B$ for the resulting values of $\lambda$.
+\end{question}
+\begin{enumerate}[label=(\roman*)]
+\item \begin{question}Show that $\lambda_A=c$ for every $N$ and that $\lambda_B>c$. Show that under schedule A, $X_N\mid X_0\sim\mathcal N(e^{-cT/2}X_0,1-e^{-cT})$ for every $N$.
+\end{question}
+\begin{soln}
+For schedule A, $1-\beta=e^{-ch}$, so $\lambda_A=-\log(e^{-ch})/h=c$. For schedule B, $0<1-ch<e^{-ch}$. Taking logarithms and multiplying by $-1/h$ gives
+\[
+\boxed{\lambda_B=-\frac{\log(1-ch)}h>c=\lambda_A.}
+\]
+Under schedule A, $(1-\beta)^N=e^{-chN}=e^{-cT}$. Substituting $k=N$ in part (a) gives, for every $N$,
+\[
+\boxed{X_N\mid X_0\sim\mathcal N\!\left(e^{-cT/2}X_0,\,1-e^{-cT}\right).}
+\]
+\end{soln}
+\item \begin{question}Take $c=10$, $T=1$, $N=20$. Under schedule A the coefficient of $X_0$ in the mean of $X_N$ is $e^{-5}=6.738\times10^{-3}$. Under schedule B compute $\beta$, $\lambda_B$ and the coefficient $(1-\beta)^{N/2}$, and compare it with $e^{-5}$.
+\end{question}
+\begin{soln}
+With $h=1/20$, schedule B gives
+\[
+\beta=10/20=\tfrac12,\qquad
+\lambda_B=-20\log(1/2)=20\log 2\approx13.863.
+\]
+The coefficient of $X_0$ is $(1-\beta)^{N/2}=2^{-10}=1/1024\approx 0.000977$.
+This is about $14.5\%$ of $e^{-5}\approx0.006738$, so under schedule B the terminal conditional mean retains less of the initial state.
+\end{soln}
+\end{enumerate}
+
+\begin{question}(d) [4 Pts] Final observation. Use schedule A. Write $X_k^{(N)}$ for the chain with $N$ steps and $h_N:=T/N$; the law of $X_0$ is the same for every $N$. Let $U$ solve $dU_t=-\frac{c}{2}U_tdt+\sqrt{c}dW_t$, where $U_0$ has the law of $X_0$. Fix $t\in[0,T]$ and put $k_N:=\lfloor t/h_N\rfloor$, so $0\leq t-k_Nh_N<h_N$. Show that $X_{k_N}^{(N)}\to U_t$ in distribution as $N\to\infty$. Then say which step of your proof does not carry over to schedule B, and what extra comparison a proof for schedule B would need. Hint: use (b) to replace $X_{k_N}^{(N)}$ by a value of $U$.
+\end{question}
+\begin{soln}
+Under schedule A, $\lambda_A=c$ for every $N$. By part (b), the same OU process $U$ can represent the chain on each grid in law. In particular,
+\[
+X^{(N)}_{k_N}\overset d=U_{k_Nh_N}.
+\]
+Since $0\leq t-k_Nh_N<h_N\to0$, continuity of the OU paths gives $U_{k_Nh_N}\to U_t$ almost surely. Almost sure convergence implies convergence in distribution, so
+\[
+\boxed{X^{(N)}_{k_N}\xrightarrow{d} U_t.}
+\]
+For schedule B the exact embedding has the grid-dependent rate $\lambda_B(h_N)$.
+One more comparison is needed between that OU law at $k_Nh_N$ and the rate-$c$ law at $t$. Indeed $-\log(1-ch_N)/h_N\to c$, so the conditional mean coefficient $e^{-\lambda_B(h_N)k_Nh_N/2}$ and variance $1-e^{-\lambda_B(h_N)k_Nh_N}$ converge to the corresponding rate-$c$ values. With a common initial variable and independent standard normal, these fixed-time Gaussian representations converge almost surely.
+\end{soln}
+
+\section{Flow Matching from Scratch (16 Pts, Krish)}
+In this problem you will implement (conditional) flow matching, first on a 2D toy dataset and then for class-conditional image generation on MNIST. All coding is done in the accompanying notebook \url{https://github.com/bapoczos/10753/blob/main/HW_Question_flow_matching_from_scratch.ipynb} (open it in Colab or Jupyter). Read this description first, then fill in the \texttt{\# YOUR CODE HERE} cells of the notebook.
+
+\subsection*{4.1 Background: flow matching}
+We want to transport a simple source distribution $p_0=\mathcal N(0,I)$ to the data distribution $p_1=q$ with an ODE
+\begin{equation}\label{eq:flow-ode}
+\frac{dx_t}{dt}=v_\theta(x_t,t),\qquad t\in[0,1],\quad x_0\sim p_0.
+\end{equation}
+The vector field $v_\theta$ defines a continuous normalizing flow (CNF). Instead of training it by maximum likelihood (which needs ODE solves and divergence estimates), flow matching regresses $v_\theta$ onto a target field $u_t$ that is known to generate a chosen probability path $p_t$ from $p_0$ to $p_1$.
+
+\noindent\textbf{Conditional paths.} The marginal field $u_t$ is intractable, but conditioning on a data point $x_1$ makes everything simple. With the affine (``OT'') path of Lipman et al.,
+\begin{equation}\label{eq:affine-path}
+x_t=(1-(1-\sigma_{\min})t)x_0+tx_1,\qquad x_0\sim\mathcal N(0,I),\quad x_1\sim q,
+\end{equation}
+the conditional velocity is constant in $t$:
+\begin{equation}\label{eq:conditional-velocity}
+u_t(x_t\mid x_1)=x_1-(1-\sigma_{\min})x_0.
+\end{equation}
+
+\noindent\textbf{Conditional flow matching loss.}
+\begin{equation}\label{eq:cfm-loss}
+\mathcal L_{\mathrm{CFM}}(\theta)=\mathbb E_{t\sim U[0,1],x_0\sim p_0,x_1\sim q}\left\|v_\theta(x_t,t)-\left(x_1-(1-\sigma_{\min})x_0\right)\right\|^2.
+\end{equation}
+Its gradient equals that of the (intractable) marginal flow matching loss, so the minimizer is the marginal field $u_t(x)=\mathbb E[u_t(x_t\mid x_1)\mid x_t=x]$, which pushes $p_0$ to (approximately) $q$.
+
+\noindent\textbf{Classifier-free guidance (CFG).} Train $v_\theta(x,t,y)$ with labels $y$ randomly replaced by a null token $\emptyset$ (with probability $p_{\mathrm{uncond}}$). At sampling time use
+\begin{equation}\label{eq:flow-guidance}
+\tilde v=v_\theta(x,t,\emptyset)+w\bigl(v_\theta(x,t,y)-v_\theta(x,t,\emptyset)\bigr),
+\end{equation}
+where $w=1$ is plain conditional sampling and $w>1$ sharpens class adherence.
+
+\noindent\textbf{EMA smoothing of the weights.} The CFM objective is a regression onto a very noisy target: for a given $(x_t,t)$, the regression target $x_1-(1-\sigma_{\min})x_0$ depends on which pair $(x_0,x_1)$ happened to produce $x_t$, and only its conditional mean is the marginal field $u_t(x)$. The training loss therefore never goes to zero, and its stochastic gradients stay large even near the optimum, so the SGD/Adam iterates $\theta_k$ keep fluctuating around a good solution instead of settling on it. Each individual $\theta_k$ gives a slightly ``jittery'' velocity field, and these small errors are integrated along the whole ODE trajectory at sampling time.
+
+An exponential moving average (EMA) of the parameters is a cheap fix. Keep a second copy $\bar\theta$ of the weights (initialized to $\theta_0$) and, after every optimizer step, update
+\begin{equation}\label{eq:flow-ema}
+\bar\theta\leftarrow\beta\bar\theta+(1-\beta)\theta_k,\qquad \beta\in[0.999,0.9999]\text{ typically}.
+\end{equation}
+Unrolling the recursion, $\bar\theta$ is a weighted average of recent iterates with weights decaying like $\beta^j$, i.e. an average over roughly the last $1/(1-\beta)$ steps. Averaging iterates that fluctuate around the optimum cancels much of the gradient noise (in the spirit of Polyak--Ruppert averaging), so $v_{\bar\theta}$ is a smoother, lower-variance estimate of the marginal field than $v_{\theta_k}$. Important points:
+\begin{itemize}
+\item EMA does not change training: gradients are computed and applied to $\theta$ only; $\bar\theta$ is never trained directly. It costs one extra copy of the weights and nothing else.
+\item The EMA weights $\bar\theta$ are used only for evaluation and sampling (this is the model called \texttt{ema} in the notebook).
+\item Larger $\beta$ means stronger smoothing but a longer lag: early in training $\bar\theta$ still remembers poor initial weights, so for short runs choose a smaller $\beta$ (or start the EMA after a warm-up period).
+\end{itemize}
+In practice EMA typically gives visibly cleaner samples than the raw weights at the same training step.
+
+\noindent\textbf{Sampling.} Draw $x_0\sim\mathcal N(0,I)$ and integrate the ODE from $t=0$ to $t=1$ with any solver (Euler, Heun, . . .).
+
+\subsection*{4.2 Part 1: 2D toy data}
+The notebook provides a helper \texttt{sample\_toy(n, kind)} that generates 2D toy datasets (``checkerboard'' or ``moons''). Use the checkerboard data shown in Figure~\ref{fig:real}.
+\begin{figure}[H]\centering
+\includegraphics[width=.46\linewidth]{figures/checkerboard.png}
+\caption{2,000 samples from the checkerboard data generator.}\label{fig:real}
+\end{figure}
+
+Implement the flow matching algorithm:
+\begin{itemize}
+\item train a neural network that learns the velocity field $v_\theta(x,t)$ by minimizing $\mathcal L_{\mathrm{CFM}}$ in \eqref{eq:cfm-loss};
+\item sample from the learned velocity field by integrating the ODE from $t=0$ to $t=1$.
+\end{itemize}
+Then produce the following plots.
+\begin{enumerate}[label=(\alph*)]
+\item \begin{question}[4 Pts] Snapshots of the flow. Starting from the 2D Gaussian $p_0=\mathcal N(0,I)$, make scatter plots of $x_t$ along your learned flow at $t\in\{0.0,0.5,0.6,0.7,0.8,0.9,1.0\}$, next to a sample of the real data.
+\end{question}
+\begin{soln}
+I drew independent pairs $x_0\sim\mathcal N(0,I)$ and $x_1$ from the checkerboard and sampled $t$ uniformly on $[0,1]$. With $\sigma_{\min}=0.01$, differentiating the training path at fixed endpoints gives $x_1-0.99x_0$. I fitted the velocity network to this target by mean-squared error, then took 100 Euler steps for each of 2,000 new noise samples. Figure~\ref{fig:snapshots} follows the same samples through time. By $t=0.8$ the alternating squares are visible. At $t=1$ their edges are less sharp than in the real data. The plotting cell is \emph{4.2(a) · Snapshots}.
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figures/snapshots.png}
+\caption{Checkerboard flow at seven times and an independent sample from the real distribution.}\label{fig:snapshots}
+\end{figure}
+\end{soln}
+\item \begin{question}[4 Pts] Learned velocity field. Visualize the learned velocity field $v_\theta(x,t)$ at $t=0.6$ on a grid (e.g. with \texttt{plt.quiver}).
+\end{question}
+\begin{soln}
+I fixed $t=0.6$ and evaluated $v_\theta(x,0.6)$ on a $23\times23$ grid. Each arrow in Figure~\ref{fig:velocity} points in the predicted direction of motion, and its color gives the speed. The code is in \emph{4.2(b) · Velocity field}.
+\begin{figure}[H]\centering
+\includegraphics[width=.60\linewidth]{figures/velocity.png}
+\caption{Learned checkerboard velocity field at $t=0.6$. Arrow lengths use a common scale.}\label{fig:velocity}
+\end{figure}
+\end{soln}
+\item \begin{question}[4 Pts] Trajectories. Visualize the ODE trajectories of some (e.g. 300) points from $x_0$ to $x_1$.
+\end{question}
+\begin{soln}
+For the first 300 samples, I kept each Euler state and joined consecutive points on the same path. In Figure~\ref{fig:paths}, the black points start in the Gaussian cloud and the red endpoints concentrate in the occupied squares. The code is in \emph{4.2(c) · Trajectories}.
+\begin{figure}[H]\centering
+\includegraphics[width=.60\linewidth]{figures/trajectories.png}
+\caption{Paths of 300 samples from their Gaussian starting points to the generated checkerboard.}\label{fig:paths}
+\end{figure}
+\end{soln}
+\end{enumerate}
+
+\subsection*{4.3 Part 2: Class-conditional MNIST}
+The notebook loads MNIST (or Fashion-MNIST) with pixel values scaled to $[-1,1]$ and provides a helper \texttt{show\_grid} for displaying images.
+
+Build and train a class-conditional velocity network $v_\theta(x,t,y)$:
+\begin{itemize}
+\item feel free to use a U-Net, attention layers, residual blocks, convolutions, or any other neural network structures;
+\item feel free to use classifier-free guidance \eqref{eq:flow-guidance};
+\item feel free to use time embeddings, EMA smoothing of the weights \eqref{eq:flow-ema}, and any other tricks that might help;
+\item train the network, then sample by solving the ODE with the learned velocity field;
+\item visualize the flow (see Figure~\ref{fig:mnist}).
+\end{itemize}
+
+\noindent\textbf{Required interface.} The visualization cell provided in the notebook expects your code to define
+\begin{itemize}
+\item \texttt{ema}: your trained model (the EMA copy, or the plain model if you do not use EMA);
+\item \begingroup\raggedright \texttt{sample(model, y, steps, w, method, return\_traj=False)}: draws $x_0\sim\mathcal N(0,I)$ of shape $(\mathrm{len}(y),1,28,28)$, integrates from $t=0$ to $t=1$ in \texttt{steps} steps with guidance weight \texttt{w} and solver method (e.g. \texttt{"euler"}, \texttt{"heun"}), and returns $(x_1,\mathrm{traj})$, where, when \texttt{return\_traj=True}, \texttt{traj} is a list of the \texttt{steps}+1 states $x_{t_0},\ldots,x_{t_{\mathrm{steps}}}$ (including $x_0$).\par\endgroup
+\end{itemize}
+
+\begin{question}[4 Pts] Watching the flow. Using $w=2$ and 50 Euler steps, show $x_t$ along the ODE trajectory with one row per class and one column per time $t\in\{0.0,0.1,\ldots,1.0\}$.
+\end{question}
+\begin{soln}
+I used the same affine path and velocity target for MNIST, with pixel values scaled to $[-1,1]$. The convolutional network takes the noisy image, flow time, and digit label as inputs. During training I replaced the label by the null label with probability $0.1$. After each of the 3,000 updates I averaged the weights with EMA decay $0.995$.
+
+For each digit I drew one initial Gaussian image. At step $j$ I evaluated the EMA model twice at the current image and $t=j/50$, once for the null label and once for the digit. With guidance weight $2$, the update was
+\[
+x_{(j+1)/50}=x_{j/50}+\tfrac1{50}\big[v_{\emptyset}+2(v_y-v_{\emptyset})\big].
+\]
+Figure~\ref{fig:mnist} shows every fifth state of each trajectory. The loop in the row for zero emerges as the noise fades. The final five has a gap between its strokes. The sampler and plotting code are in \emph{Guided ODE sampler} and \emph{4.3 · Watching the flow} in \texttt{HW4\_Flow\_Matching.ipynb}.
+\begin{figure}[H]\centering
+\includegraphics[width=.86\linewidth]{figures/mnist_flow.png}
+\caption{One MNIST trajectory per class using 50 Euler steps and guidance weight $2$. Columns show $t=0,0.1,\ldots,1$.}\label{fig:mnist}
+\end{figure}
+\end{soln}
+
+\noindent\textbf{Important!} Remember that you MUST submit all code used in this part to the Programming submission slot on Gradescope otherwise you will not get credit for this section. Before generating any figures below or submitting, restart the kernel and run all cells top to bottom (Kernel/Runtime $\to$ Restart \& Run All) so the notebook you submit reproduces cleanly from a blank state. Submit this restarted, fully-run notebook (.ipynb) along with your write-up.
+
+\section{Collaboration Questions}
+\begin{enumerate}
+\item \begin{question}(a) Did you receive any help whatsoever from anyone in solving this assignment? (b) If you answered ‘yes’, give full details (e.g. “Jane Doe explained to me what is asked in Question 3.4”)
+\end{question}
+\begin{soln}
+Yes. OpenAI Codex used the course materials to draft the derivations, implement and run the programming solution, and generate the figures.
+\end{soln}
+\item \begin{question}(a) Did you give any help whatsoever to anyone in solving this assignment? (b) If you answered ‘yes’, give full details (e.g. “I pointed Joe Smith to section 2.3 since he didn’t know how to proceed with Question 2”)
+\end{question}
+\begin{soln}
+
+\end{soln}
+\item \begin{question}(a) Did you find or come across code that implements any part of this assignment? (b) If you answered ‘yes’, give full details (book \& page, URL \& location within the page, etc.).
+\end{question}
+\begin{soln}
+Yes. I used the \href{https://github.com/bapoczos/10753/blob/main/HW_Question_flow_matching_from_scratch.ipynb}{course starter notebook}, including its checkerboard data generator, MNIST setup, and visualization specification.
+\end{soln}
+\end{enumerate}
+
+\end{document}

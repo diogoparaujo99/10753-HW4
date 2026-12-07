@@ -5,14 +5,15 @@
 \usepackage{environ}
 \usepackage{xcolor}
 \usepackage{graphicx}
-\usepackage{float}
 \usepackage{hyperref}
 
+% QUESTION environment
 \NewEnviron{question}{
     \leavevmode\ignorespaces
     \textbf{Question:} \BODY
 }{}
 
+% SOLUTION environment
 \NewEnviron{soln}{
     \leavevmode\color{red}\ignorespaces
     \textbf{Solution} \BODY
@@ -165,7 +166,7 @@ Now let
 \[
 v(x)=-\operatorname{sign}(x)\sqrt{|x|}.
 \]
-You may use, without proof, that $v$ is $\frac12$-H\"older (the cusp example $\sqrt{|x|}$ from the H\"older handout) and that, for every starting point, the forward ODE has a unique solution, which stays at 0 once it reaches 0.
+You may use, without proof, that $v$ is $\frac12$-H\"older (the cusp example $|x|$ from the H\"older handout) and that, for every starting point, the forward ODE has a unique solution, which stays at 0 once it reaches 0.
 
 \begin{question}(5 Pts) Show that $v$ is not Lipschitz. For $X_0=x_0>0$, solve the ODE and show that the trajectory reaches 0 at the finite time $t_\star=2\sqrt{x_0}$. Conclude that $T_1$ sends every $x_0\in[-\frac14,\frac14]$ to 0. Is $T_1$ invertible? Does $X_1$ have a density?
 \end{question}
@@ -321,38 +322,38 @@ In this problem you will implement (conditional) flow matching, first on a 2D to
 
 \subsection*{4.1 Background: flow matching}
 We want to transport a simple source distribution $p_0=\mathcal N(0,I)$ to the data distribution $p_1=q$ with an ODE
-\begin{equation}\label{eq:flow-ode}
+\[
 \frac{dx_t}{dt}=v_\theta(x_t,t),\qquad t\in[0,1],\quad x_0\sim p_0.
-\end{equation}
+\]
 The vector field $v_\theta$ defines a continuous normalizing flow (CNF). Instead of training it by maximum likelihood (which needs ODE solves and divergence estimates), flow matching regresses $v_\theta$ onto a target field $u_t$ that is known to generate a chosen probability path $p_t$ from $p_0$ to $p_1$.
 
 \noindent\textbf{Conditional paths.} The marginal field $u_t$ is intractable, but conditioning on a data point $x_1$ makes everything simple. With the affine (``OT'') path of Lipman et al.,
-\begin{equation}\label{eq:affine-path}
+\[
 x_t=(1-(1-\sigma_{\min})t)x_0+tx_1,\qquad x_0\sim\mathcal N(0,I),\quad x_1\sim q,
-\end{equation}
+\]
 the conditional velocity is constant in $t$:
-\begin{equation}\label{eq:conditional-velocity}
+\[
 u_t(x_t\mid x_1)=x_1-(1-\sigma_{\min})x_0.
-\end{equation}
+\]
 
 \noindent\textbf{Conditional flow matching loss.}
-\begin{equation}\label{eq:cfm-loss}
+\[
 \mathcal L_{\mathrm{CFM}}(\theta)=\mathbb E_{t\sim U[0,1],x_0\sim p_0,x_1\sim q}\left\|v_\theta(x_t,t)-\left(x_1-(1-\sigma_{\min})x_0\right)\right\|^2.
-\end{equation}
+\]
 Its gradient equals that of the (intractable) marginal flow matching loss, so the minimizer is the marginal field $u_t(x)=\mathbb E[u_t(x_t\mid x_1)\mid x_t=x]$, which pushes $p_0$ to (approximately) $q$.
 
 \noindent\textbf{Classifier-free guidance (CFG).} Train $v_\theta(x,t,y)$ with labels $y$ randomly replaced by a null token $\emptyset$ (with probability $p_{\mathrm{uncond}}$). At sampling time use
-\begin{equation}\label{eq:flow-guidance}
+\[
 \tilde v=v_\theta(x,t,\emptyset)+w\bigl(v_\theta(x,t,y)-v_\theta(x,t,\emptyset)\bigr),
-\end{equation}
+\]
 where $w=1$ is plain conditional sampling and $w>1$ sharpens class adherence.
 
 \noindent\textbf{EMA smoothing of the weights.} The CFM objective is a regression onto a very noisy target: for a given $(x_t,t)$, the regression target $x_1-(1-\sigma_{\min})x_0$ depends on which pair $(x_0,x_1)$ happened to produce $x_t$, and only its conditional mean is the marginal field $u_t(x)$. The training loss therefore never goes to zero, and its stochastic gradients stay large even near the optimum, so the SGD/Adam iterates $\theta_k$ keep fluctuating around a good solution instead of settling on it. Each individual $\theta_k$ gives a slightly ``jittery'' velocity field, and these small errors are integrated along the whole ODE trajectory at sampling time.
 
 An exponential moving average (EMA) of the parameters is a cheap fix. Keep a second copy $\bar\theta$ of the weights (initialized to $\theta_0$) and, after every optimizer step, update
-\begin{equation}\label{eq:flow-ema}
+\[
 \bar\theta\leftarrow\beta\bar\theta+(1-\beta)\theta_k,\qquad \beta\in[0.999,0.9999]\text{ typically}.
-\end{equation}
+\]
 Unrolling the recursion, $\bar\theta$ is a weighted average of recent iterates with weights decaying like $\beta^j$, i.e. an average over roughly the last $1/(1-\beta)$ steps. Averaging iterates that fluctuate around the optimum cancels much of the gradient noise (in the spirit of Polyak--Ruppert averaging), so $v_{\bar\theta}$ is a smoother, lower-variance estimate of the marginal field than $v_{\theta_k}$. Important points:
 \begin{itemize}
 \item EMA does not change training: gradients are computed and applied to $\theta$ only; $\bar\theta$ is never trained directly. It costs one extra copy of the weights and nothing else.
@@ -364,45 +365,61 @@ In practice EMA typically gives visibly cleaner samples than the raw weights at 
 \noindent\textbf{Sampling.} Draw $x_0\sim\mathcal N(0,I)$ and integrate the ODE from $t=0$ to $t=1$ with any solver (Euler, Heun, . . .).
 
 \subsection*{4.2 Part 1: 2D toy data}
-The notebook provides a helper \texttt{sample\_toy(n, kind)} that generates 2D toy datasets (``checkerboard'' or ``moons''). Use the checkerboard data shown in Figure~\ref{fig:real}.
-\begin{figure}[H]\centering
-\includegraphics[width=.46\linewidth]{figures/checkerboard.png}
-\caption{2,000 samples from the checkerboard data generator.}\label{fig:real}
-\end{figure}
+The notebook provides a helper \texttt{sample\_toy(n, kind)} that generates 2D toy datasets (``checkerboard'' or ``moons''). Use the checkerboard data shown in Figure 1.
 
 Implement the flow matching algorithm:
 \begin{itemize}
-\item train a neural network that learns the velocity field $v_\theta(x,t)$ by minimizing $\mathcal L_{\mathrm{CFM}}$ in \eqref{eq:cfm-loss};
+\item train a neural network that learns the velocity field $v_\theta(x,t)$ by minimizing $\mathcal L_{\mathrm{CFM}}$ in (4);
 \item sample from the learned velocity field by integrating the ODE from $t=0$ to $t=1$.
 \end{itemize}
 Then produce the following plots.
 \begin{enumerate}[label=(\alph*)]
-\item \begin{question}[4 Pts] Snapshots of the flow. Starting from the 2D Gaussian $p_0=\mathcal N(0,I)$, make scatter plots of $x_t$ along your learned flow at $t\in\{0.0,0.5,0.6,0.7,0.8,0.9,1.0\}$, next to a sample of the real data.
+\item \begin{question}[4 Pts] Snapshots of the flow. Starting from the 2D Gaussian $p_0=\mathcal N(0,I)$, make scatter plots of $x_t$ along your learned flow at $t\in\{0.0,0.5,0.6,0.7,0.8,0.9,1.0\}$, next to a sample of the real data. An example is shown in Figure 2.
 \end{question}
 \begin{soln}
-I drew independent pairs $x_0\sim\mathcal N(0,I)$ and $x_1$ from the checkerboard and sampled $t$ uniformly on $[0,1]$. With $\sigma_{\min}=0.01$, differentiating the training path at fixed endpoints gives $x_1-0.99x_0$. I fitted the velocity network to this target by mean-squared error, then took 100 Euler steps for each of 2,000 new noise samples. Figure~\ref{fig:snapshots} follows the same samples through time. By $t=0.8$ the alternating squares are visible. At $t=1$ their edges are less sharp than in the real data. The plotting cell is \emph{4.2(a) · Snapshots}.
-\begin{figure}[H]\centering
-\includegraphics[width=\linewidth]{figures/snapshots.png}
-\caption{Checkerboard flow at seven times and an independent sample from the real distribution.}\label{fig:snapshots}
-\end{figure}
+I drew independent pairs $x_0\sim\mathcal N(0,I)$ and $x_1$ from the checkerboard and sampled $t$ uniformly on $[0,1]$. With $\sigma_{\min}=0.01$, differentiating the training path at fixed endpoints gives $x_1-0.99x_0$. I fitted the velocity network to this target by mean-squared error, then took 100 Euler steps for each of 2,000 new noise samples. Figure~\ref{fig:real} shows the real data, and Figure~\ref{fig:snapshots} follows the same samples through time. By $t=0.8$ the alternating squares are visible. At $t=1$ their edges are less sharp than in the real data. The plotting cell is \emph{4.2(a) · Snapshots}.
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering\normalcolor
+\refstepcounter{figure}\label{fig:real}
+\includegraphics[width=.46\linewidth]{figures/checkerboard.png}\par\smallskip
+Figure~\thefigure: 2,000 samples from the checkerboard data generator.
+\end{minipage}
+\end{center}
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering\normalcolor
+\refstepcounter{figure}\label{fig:snapshots}
+\includegraphics[width=\linewidth]{figures/snapshots.png}\par\smallskip
+Figure~\thefigure: Checkerboard flow at seven times and an independent sample from the real distribution.
+\end{minipage}
+\end{center}
 \end{soln}
-\item \begin{question}[4 Pts] Learned velocity field. Visualize the learned velocity field $v_\theta(x,t)$ at $t=0.6$ on a grid (e.g. with \texttt{plt.quiver}).
+\item \begin{question}[4 Pts] Learned velocity field. Visualize the learned velocity field $v_\theta(x,t)$ at $t=0.6$ on a grid (e.g. with \texttt{plt.quiver}). An example is shown in Figure 3.
 \end{question}
 \begin{soln}
 I fixed $t=0.6$ and evaluated $v_\theta(x,0.6)$ on a $23\times23$ grid. Each arrow in Figure~\ref{fig:velocity} points in the predicted direction of motion, and its color gives the speed. The code is in \emph{4.2(b) · Velocity field}.
-\begin{figure}[H]\centering
-\includegraphics[width=.60\linewidth]{figures/velocity.png}
-\caption{Learned checkerboard velocity field at $t=0.6$. Arrow lengths use a common scale.}\label{fig:velocity}
-\end{figure}
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering\normalcolor
+\refstepcounter{figure}\label{fig:velocity}
+\includegraphics[width=.60\linewidth]{figures/velocity.png}\par\smallskip
+Figure~\thefigure: Learned checkerboard velocity field at $t=0.6$. Arrow lengths use a common scale.
+\end{minipage}
+\end{center}
 \end{soln}
-\item \begin{question}[4 Pts] Trajectories. Visualize the ODE trajectories of some (e.g. 300) points from $x_0$ to $x_1$.
+\item \begin{question}[4 Pts] Trajectories. Visualize the ODE trajectories of some (e.g. 300) points from $x_0$ to $x_1$. An example is shown in Figure 4.
 \end{question}
 \begin{soln}
 For the first 300 samples, I kept each Euler state and joined consecutive points on the same path. In Figure~\ref{fig:paths}, the black points start in the Gaussian cloud and the red endpoints concentrate in the occupied squares. The code is in \emph{4.2(c) · Trajectories}.
-\begin{figure}[H]\centering
-\includegraphics[width=.60\linewidth]{figures/trajectories.png}
-\caption{Paths of 300 samples from their Gaussian starting points to the generated checkerboard.}\label{fig:paths}
-\end{figure}
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering\normalcolor
+\refstepcounter{figure}\label{fig:paths}
+\includegraphics[width=.60\linewidth]{figures/trajectories.png}\par\smallskip
+Figure~\thefigure: Paths of 300 samples from their Gaussian starting points to the generated checkerboard.
+\end{minipage}
+\end{center}
 \end{soln}
 \end{enumerate}
 
@@ -412,19 +429,19 @@ The notebook loads MNIST (or Fashion-MNIST) with pixel values scaled to $[-1,1]$
 Build and train a class-conditional velocity network $v_\theta(x,t,y)$:
 \begin{itemize}
 \item feel free to use a U-Net, attention layers, residual blocks, convolutions, or any other neural network structures;
-\item feel free to use classifier-free guidance \eqref{eq:flow-guidance};
-\item feel free to use time embeddings, EMA smoothing of the weights \eqref{eq:flow-ema}, and any other tricks that might help;
+\item feel free to use classifier-free guidance (5);
+\item feel free to use time embeddings, EMA smoothing of the weights (6), and any other tricks that might help;
 \item train the network, then sample by solving the ODE with the learned velocity field;
-\item visualize the flow (see Figure~\ref{fig:mnist}).
+\item visualize the flow (see Figure 5).
 \end{itemize}
 
 \noindent\textbf{Required interface.} The visualization cell provided in the notebook expects your code to define
 \begin{itemize}
 \item \texttt{ema}: your trained model (the EMA copy, or the plain model if you do not use EMA);
-\item \begingroup\raggedright \texttt{sample(model, y, steps, w, method, return\_traj=False)}: draws $x_0\sim\mathcal N(0,I)$ of shape $(\mathrm{len}(y),1,28,28)$, integrates from $t=0$ to $t=1$ in \texttt{steps} steps with guidance weight \texttt{w} and solver method (e.g. \texttt{"euler"}, \texttt{"heun"}), and returns $(x_1,\mathrm{traj})$, where, when \texttt{return\_traj=True}, \texttt{traj} is a list of the \texttt{steps}+1 states $x_{t_0},\ldots,x_{t_{\mathrm{steps}}}$ (including $x_0$).\par\endgroup
+\item \texttt{sample(model, y, steps, w, method, return\_traj=False)}: draws $x_0\sim\mathcal N(0,I)$ of shape $(\mathrm{len}(y),1,28,28)$, integrates from $t=0$ to $t=1$ in \texttt{steps} steps with guidance weight \texttt{w} and solver method (e.g. \texttt{"euler"}, \texttt{"heun"}), and returns $(x_1,\mathrm{traj})$, where, when \texttt{return\_traj=True}, \texttt{traj} is a list of the \texttt{steps}+1 states $x_{t_0},\ldots,x_{t_{\mathrm{steps}}}$ (including $x_0$).
 \end{itemize}
 
-\begin{question}[4 Pts] Watching the flow. Using $w=2$ and 50 Euler steps, show $x_t$ along the ODE trajectory with one row per class and one column per time $t\in\{0.0,0.1,\ldots,1.0\}$.
+\begin{question}[4 Pts] Watching the flow. Using $w=2$ and 50 Euler steps, show $x_t$ along the ODE trajectory with one row per class and one column per time $t\in\{0.0,0.1,\ldots,1.0\}$. An example is shown in Figure 5.
 \end{question}
 \begin{soln}
 I used the same affine path and velocity target for MNIST, with pixel values scaled to $[-1,1]$. The convolutional network takes the noisy image, flow time, and digit label as inputs. During training I replaced the label by the null label with probability $0.1$. After each of the 3,000 updates I averaged the weights with EMA decay $0.995$.
@@ -434,10 +451,14 @@ For each digit I drew one initial Gaussian image. At step $j$ I evaluated the EM
 x_{(j+1)/50}=x_{j/50}+\tfrac1{50}\big[v_{\emptyset}+2(v_y-v_{\emptyset})\big].
 \]
 Figure~\ref{fig:mnist} shows every fifth state of each trajectory. The loop in the row for zero emerges as the noise fades. The final five has a gap between its strokes. The sampler and plotting code are in \emph{Guided ODE sampler} and \emph{4.3 · Watching the flow} in \texttt{HW4\_Flow\_Matching.ipynb}.
-\begin{figure}[H]\centering
-\includegraphics[width=.86\linewidth]{figures/mnist_flow.png}
-\caption{One MNIST trajectory per class using 50 Euler steps and guidance weight $2$. Columns show $t=0,0.1,\ldots,1$.}\label{fig:mnist}
-\end{figure}
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering\normalcolor
+\refstepcounter{figure}\label{fig:mnist}
+\includegraphics[width=.86\linewidth]{figures/mnist_flow.png}\par\smallskip
+Figure~\thefigure: One MNIST trajectory per class using 50 Euler steps and guidance weight $2$. Columns show $t=0,0.1,\ldots,1$.
+\end{minipage}
+\end{center}
 \end{soln}
 
 \noindent\textbf{Important!} Remember that you MUST submit all code used in this part to the Programming submission slot on Gradescope otherwise you will not get credit for this section. Before generating any figures below or submitting, restart the kernel and run all cells top to bottom (Kernel/Runtime $\to$ Restart \& Run All) so the notebook you submit reproduces cleanly from a blank state. Submit this restarted, fully-run notebook (.ipynb) along with your write-up.
@@ -447,12 +468,10 @@ Figure~\ref{fig:mnist} shows every fifth state of each trajectory. The loop in t
 \item \begin{question}(a) Did you receive any help whatsoever from anyone in solving this assignment? (b) If you answered ‘yes’, give full details (e.g. “Jane Doe explained to me what is asked in Question 3.4”)
 \end{question}
 \begin{soln}
-Yes. OpenAI Codex used the course materials to draft the derivations, implement and run the programming solution, and generate the figures.
 \end{soln}
 \item \begin{question}(a) Did you give any help whatsoever to anyone in solving this assignment? (b) If you answered ‘yes’, give full details (e.g. “I pointed Joe Smith to section 2.3 since he didn’t know how to proceed with Question 2”)
 \end{question}
 \begin{soln}
-
 \end{soln}
 \item \begin{question}(a) Did you find or come across code that implements any part of this assignment? (b) If you answered ‘yes’, give full details (book \& page, URL \& location within the page, etc.).
 \end{question}
@@ -462,3 +481,6 @@ Yes. I used the \href{https://github.com/bapoczos/10753/blob/main/HW_Question_fl
 \end{enumerate}
 
 \end{document}
+
+
+

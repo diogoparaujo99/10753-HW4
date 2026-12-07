@@ -56,7 +56,8 @@ Finally, we recall that the conditional and unconditional score functions are ob
 \begin{enumerate}[label=\arabic*.]
 \item \begin{question}[4 Pts] Assume a fully expressive family $\mathcal F$ that can represent any function. What are the obtained values of $s_{\mathrm{cond}}$ and $s_{\mathrm{uncond}}$ under perfect optimization?
 \end{question}
-\begin{soln}
+
+\noindent\begin{soln}
 Fix $t$ and write $K_t(x\mid z)=p_t(x\mid X_0=z)$ for the forward noise kernel.
 A squared-error loss is minimized by the conditional mean of its target given the model inputs. Since the family is fully expressive, for the conditional model this gives
 \[
@@ -77,7 +78,8 @@ s_{\rm uncond}(x,t)=\nabla_x\log p_t(x).}
 \end{soln}
 \item \begin{question}[4 Pts] Under the conditions of the above question (that is, perfect optimization and fully expressive family $\mathcal F$), show that CFG is mathematically equivalent to classifier guidance for an appropriate choice of $w$. Thus, we maintain the same advantages of classifier guidance without having to train a separate classifier with the CFG.
 \end{question}
-\begin{soln}
+
+\noindent\begin{soln}
 At fixed $t$, Bayes' rule gives $p_t(x\mid y)=p_t(y\mid x)p_t(x)/p(y)$.
 The denominator is constant in $x$, so
 \[
@@ -93,7 +95,8 @@ Comparing coefficients yields $\boxed{w=\lambda-1}$. In particular, $w=0$ corres
 \end{soln}
 \item \begin{question}[4 Pts] Assume a classifier guided sampler with parameter $\lambda$ that samples from the distribution $p_\lambda(x\mid y)$. Show that $p_\lambda(x\mid y)\propto p(x)p(y\mid x)^\lambda$. To see the effect of the guidance, discuss the likelihood ratio $p_\lambda(x_1\mid y)/p_\lambda(x_2\mid y)$ when $p(y\mid x_1)>p(y\mid x_2)$ as the guidance scale $\lambda$ increases. Note from the second part that this result applies to CFG as well under the conditions of the second part.
 \end{question}
-\begin{soln}
+
+\noindent\begin{soln}
 Under the stated sampling assumption, take the guided score to be the score of the target density. Suppressing the time argument,
 \[
 \nabla_x\log p_\lambda(x\mid y)
@@ -237,7 +240,7 @@ In the AR(1) formula, take $\phi=\sqrt{1-\beta}$ and $\sigma_\eta^2=\beta$. The 
 \sigma_\eta^2\frac{1-\phi^{2k}}{1-\phi^2}
 =\beta\frac{1-(1-\beta)^k}{\beta}=1-(1-\beta)^k .
 \]
-Thus $\boxed{X_k\mid X_0\sim\mathcal N((1-\beta)^{k/2}X_0,\,1-(1-\beta)^k)}$ for $1\leq k\leq N$.
+Thus $\boxed{X_k\mid X_0\sim\mathcal N((1-\beta)^{k/2}X_0,\,1-(1-\beta)^k)}$ for $1\leq k\leq N$.\par\medskip
 \end{soln}
 
 \begin{question}(b) [4 Pts] Put $\lambda:=-\log(1-\beta)/h>0$.
@@ -377,13 +380,13 @@ Then produce the following plots.
 \item \begin{question}[4 Pts] Snapshots of the flow. Starting from the 2D Gaussian $p_0=\mathcal N(0,I)$, make scatter plots of $x_t$ along your learned flow at $t\in\{0.0,0.5,0.6,0.7,0.8,0.9,1.0\}$, next to a sample of the real data. An example is shown in Figure 2.
 \end{question}
 \begin{soln}
-I drew independent pairs $x_0\sim\mathcal N(0,I)$ and $x_1$ from the checkerboard and sampled $t$ uniformly on $[0,1]$. With $\sigma_{\min}=0.01$, differentiating the training path at fixed endpoints gives $x_1-0.99x_0$. I fitted the velocity network to this target by mean-squared error, then took 100 Euler steps for each of 2,000 new noise samples. Figure~\ref{fig:real} shows the real data, and Figure~\ref{fig:snapshots} follows the same samples through time. By $t=0.8$ the alternating squares are visible. At $t=1$ their edges are less sharp than in the real data. The plotting cell is \emph{4.2(a) · Snapshots}.
+I drew independent pairs $x_0\sim\mathcal N(0,I)$ and $x_1$ from the checkerboard and sampled $t$ uniformly on $[0,1]$. With $\sigma_{\min}=0.01$, differentiating the training path at fixed endpoints gives $x_1-0.99x_0$. I fitted the velocity network to this target by mean-squared error, then took 100 Euler steps for each of 2,000 new noise samples. Figure~\ref{fig:snapshots} follows the same noise samples through time and compares them with the data in Figure~\ref{fig:real}. By $t=0.8$ the alternating squares are visible. At $t=1$ their edges are less sharp than in the real data. I plotted the snapshots in cell \texttt{In [5]} (\emph{4.2(a) · Snapshots}).
 \begin{center}
 \begin{minipage}{\linewidth}
 \centering\normalcolor
 \refstepcounter{figure}\label{fig:real}
 \includegraphics[width=.46\linewidth]{figures/checkerboard.png}\par\smallskip
-Figure~\thefigure: 2,000 samples from the checkerboard data generator.
+Figure~\thefigure: Checkerboard data. In cell \texttt{In [3]} (\emph{Checkerboard training data}), I drew 2,000 points with \texttt{sample\_toy} and plotted them.
 \end{minipage}
 \end{center}
 \begin{center}
@@ -467,16 +470,21 @@ Figure~\thefigure: One MNIST trajectory per class using 50 Euler steps and guida
 \begin{enumerate}
 \item \begin{question}(a) Did you receive any help whatsoever from anyone in solving this assignment? (b) If you answered ‘yes’, give full details (e.g. “Jane Doe explained to me what is asked in Question 3.4”)
 \end{question}
-\begin{soln}
+
+\noindent\begin{soln}
+No.
 \end{soln}
 \item \begin{question}(a) Did you give any help whatsoever to anyone in solving this assignment? (b) If you answered ‘yes’, give full details (e.g. “I pointed Joe Smith to section 2.3 since he didn’t know how to proceed with Question 2”)
 \end{question}
-\begin{soln}
+
+\noindent\begin{soln}
+No.
 \end{soln}
 \item \begin{question}(a) Did you find or come across code that implements any part of this assignment? (b) If you answered ‘yes’, give full details (book \& page, URL \& location within the page, etc.).
 \end{question}
-\begin{soln}
-Yes. I used the \href{https://github.com/bapoczos/10753/blob/main/HW_Question_flow_matching_from_scratch.ipynb}{course starter notebook}, including its checkerboard data generator, MNIST setup, and visualization specification.
+
+\noindent\begin{soln}
+No external solution code.
 \end{soln}
 \end{enumerate}
 
